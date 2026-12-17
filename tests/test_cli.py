@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,12 @@ from typer.testing import CliRunner
 from datareconcile import __version__
 from datareconcile.cli import EXIT_NOT_IMPLEMENTED, EXIT_USAGE, app
 
-runner = CliRunner()
+ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+runner = CliRunner(env={"NO_COLOR": "1", "TERM": "dumb"})
+
+
+def _plain(text: str) -> str:
+    return ANSI_ESCAPE_RE.sub("", text)
 
 
 @pytest.fixture
@@ -52,8 +58,9 @@ def test_help_lists_commands() -> None:
 def test_run_help_lists_options() -> None:
     result = runner.invoke(app, ["run", "--help"])
     assert result.exit_code == 0
+    output = _plain(result.output)
     for option in ("--mapping", "--output", "--format", "--source-format", "--target-table"):
-        assert option in result.output
+        assert option in output
 
 
 def test_run_not_implemented_exits_cleanly(inputs: dict[str, Path]) -> None:
@@ -112,8 +119,9 @@ def test_run_rejects_unknown_format(inputs: dict[str, Path]) -> None:
 def test_generate_help_lists_options() -> None:
     result = runner.invoke(app, ["generate", "--help"])
     assert result.exit_code == 0
+    output = _plain(result.output)
     for option in ("--rows", "--seed", "--output-dir", "--discrepancy-rate"):
-        assert option in result.output
+        assert option in output
 
 
 def test_generate_not_implemented_exits_cleanly(tmp_path: Path) -> None:
