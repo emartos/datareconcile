@@ -10,6 +10,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 authors = [{ name = "Eduardo Martos", email = "emartos@natiboo.es" }]
 requires-python = ">=3.12"
+readme = "README.md"
 keywords = ["data-migration", "reconciliation", "data-quality", "schema-mapping"]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
