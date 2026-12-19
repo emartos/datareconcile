@@ -8,10 +8,32 @@ value in different formats. It reports records that are missing in the target,
 records that only exist in the target, records whose values differ (with a
 field-by-field diff), and duplicated keys on either side.
 
-> **Status: pre-alpha, under active development.** The domain models and the
-> command-line interface exist. The run and generate commands parse and
-> validate their arguments but exit with code 3 until the adapters, the
-> reconciliation engine and the synthetic generator are implemented.
+> **Status: pre-alpha, under active development.** The domain models, the
+> streaming CSV/SQLite adapters, the YAML mapping loader and the synthetic
+> generator are implemented. The run command parses and validates its
+> arguments but exits with code 3 until the reconciliation engine lands.
+
+## Synthetic datasets
+
+    datareconcile generate --rows 1000 --seed 42 --output-dir synthetic/
+    datareconcile generate --rows 1000 --seed 42 --output-dir synthetic-db/ --format sqlite
+
+The generator models a fictional invoice migration (legacy_invoices with
+columns such as inv_id and cust_name, migrated into invoices with invoice_id
+and customer_name). The same seed always produces the same files. It writes:
+
+| File | Content |
+| --- | --- |
+| source.csv / source.db | Legacy dataset (table legacy_invoices in SQLite). |
+| target.csv / target.db | Migrated dataset (table invoices); the CSV has a UTF-8 BOM. |
+| mapping.yaml | Mapping between both schemas, with a 0.01 tolerance on total_amount. |
+| expected_discrepancies.json | Ground truth: expected discrepancies and tolerated differences. |
+
+--discrepancy-rate (default 0.01) is the fraction of rows used per injection
+kind. Expected discrepancies are missing, extra and altered rows, decimal
+drift beyond the tolerance, and duplicate keys on both sides. Tolerated
+differences, which a correct engine must not report, are decimal drift within
+the tolerance, padding whitespace and alternative null tokens ("" / NULL / N/A).
 
 ## Planned workflow
 
@@ -36,6 +58,9 @@ field-by-field diff), and duplicated keys on either side.
     src/datareconcile/
       cli.py       Typer command-line interface (version, run, generate)
       models.py    Domain models: mappings, tolerances, discrepancies, reports
+      mapping.py   Strict YAML loader and validator for schema mappings
+      adapters/    Streaming, read-only CSV and SQLite readers
+      generator.py Reproducible synthetic datasets with known discrepancies
 
 The CLI only parses arguments and will delegate to the domain and adapter
 layers. Domain models do not depend on Typer or on any input format, so they can
@@ -62,7 +87,6 @@ Requires Python 3.12 or newer.
 
 ## Roadmap
 
-- Streaming readers for CSV and SQLite, YAML mapping loader, synthetic dataset generator.
 - Type normalization and the reconciliation engine; JSON and HTML reports.
 - Property-based tests and a benchmark with one million synthetic records.
 

@@ -25,7 +25,8 @@ Mappings are **declarative YAML files**, parsed into the immutable
 SchemaMapping domain model (src/datareconcile/models.py). The mapping is data,
 not code: it can be reviewed, versioned next to the migration, and reused.
 
-Sketch of the file format (the loader is scheduled for day 2):
+File format, as read by datareconcile.mapping.load_mapping (an optional
+top-level version: 1 is accepted for forward compatibility):
 
     name: legacy-orders
     source_key: order_id
@@ -71,7 +72,9 @@ Rules enforced by the domain model:
 
 - The domain model validates a mapping once, at load time, so the engine can
   assume a consistent mapping.
-- The YAML loader must convert YAML scalars carefully (decimals as strings) and
-  report errors with the file location.
+- The YAML loader converts YAML scalars carefully: it uses a SafeLoader
+  subclass that never builds Python floats, rejects unquoted floats with their
+  line and column, rejects unknown keys with a close-match suggestion, and
+  prefixes every error with the file path.
 - Mappings are part of the reconciliation input, so reports record the mapping
   name to make results traceable.
