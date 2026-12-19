@@ -1,10 +1,9 @@
 """Command-line interface for datareconcile.
 
-The commands are declared with their full option signatures so that the
-interface is stable, but the source adapters, the reconciliation engine and the
-synthetic generator are not implemented yet. Until they are, the run and
-generate commands validate their inputs and exit with code
-EXIT_NOT_IMPLEMENTED.
+The generate command writes synthetic datasets with known discrepancies. The
+run command already declares its full option signature so that the interface
+is stable, but the reconciliation engine is not implemented yet; until it is,
+run validates its inputs and exits with code EXIT_NOT_IMPLEMENTED.
 """
 
 from __future__ import annotations
@@ -16,6 +15,8 @@ from typing import Annotated
 import typer
 
 from datareconcile import __version__
+from datareconcile.generator import GeneratorError, OutputFormat
+from datareconcile.generator import generate as generate_datasets
 
 EXIT_OK = 0
 EXIT_DISCREPANCIES = 1
@@ -129,7 +130,7 @@ def run(
     Exit codes: 0 if no discrepancies are found, 1 if discrepancies are found,
     2 for usage or input errors.
     """
-    _not_implemented("run", "adapters and the reconciliation engine are planned for days 2-3")
+    _not_implemented("run", "the reconciliation engine is planned for day 3")
 
 
 @app.command()
@@ -158,9 +159,39 @@ def generate(
             help="Fraction of source rows affected by an injected discrepancy.",
         ),
     ] = 0.01,
+    output_format: Annotated[
+        OutputFormat,
+        typer.Option("--format", "-f", case_sensitive=False, help="Dataset format to write."),
+    ] = OutputFormat.CSV,
+    overwrite: Annotated[
+        bool,
+        typer.Option("--overwrite", help="Replace files left by a previous run."),
+    ] = False,
 ) -> None:
-    """Generate reproducible synthetic source/target datasets with known discrepancies."""
-    _not_implemented("generate", "the synthetic generator is planned for day 2")
+    """Generate reproducible synthetic source/target datasets with known discrepancies.
+
+    Writes the source and target datasets, the matching mapping.yaml and an
+    expected_discrepancies.json manifest with the ground truth.
+    """
+    try:
+        result = generate_datasets(
+            output_dir,
+            rows=rows,
+            seed=seed,
+            discrepancy_rate=discrepancy_rate,
+            output_format=output_format,
+            overwrite=overwrite,
+        )
+    except (GeneratorError, OSError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(EXIT_USAGE) from exc
+    typer.echo(f"source:   {result.source_path} ({result.source_rows} rows)")
+    typer.echo(f"target:   {result.target_path} ({result.target_rows} rows)")
+    typer.echo(f"mapping:  {result.mapping_path}")
+    typer.echo(
+        f"manifest: {result.manifest_path} ({result.expected_discrepancies} expected "
+        f"discrepancies, {result.tolerated_differences} tolerated differences)"
+    )
 
 
 if __name__ == "__main__":  # pragma: no cover

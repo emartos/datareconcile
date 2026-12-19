@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from typer.testing import CliRunner
 
 from datareconcile import __version__
 from datareconcile.cli import EXIT_NOT_IMPLEMENTED, EXIT_USAGE, app
+from datareconcile.mapping import load_mapping
 
 ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 runner = CliRunner(env={"NO_COLOR": "1", "TERM": "dumb"})
@@ -120,17 +122,67 @@ def test_generate_help_lists_options() -> None:
     result = runner.invoke(app, ["generate", "--help"])
     assert result.exit_code == 0
     output = _plain(result.output)
-    for option in ("--rows", "--seed", "--output-dir", "--discrepancy-rate"):
+    for option in (
+        "--rows",
+        "--seed",
+        "--output-dir",
+        "--discrepancy-rate",
+        "--format",
+        "--overwrite",
+    ):
         assert option in output
 
 
-def test_generate_not_implemented_exits_cleanly(tmp_path: Path) -> None:
+def test_generate_writes_datasets(tmp_path: Path) -> None:
+    out = tmp_path / "out"
     result = runner.invoke(
-        app, ["generate", "--rows", "50", "--seed", "7", "--output-dir", str(tmp_path / "out")]
+        app, ["generate", "--rows", "50", "--seed", "7", "--output-dir", str(out)]
     )
-    assert result.exit_code == EXIT_NOT_IMPLEMENTED
-    assert "generate is not implemented yet" in result.stderr
-    assert not (tmp_path / "out").exists()
+    assert result.exit_code == 0, result.output
+    assert sorted(p.name for p in out.iterdir()) == [
+        "expected_discrepancies.json",
+        "mapping.yaml",
+        "source.csv",
+        "target.csv",
+    ]
+    assert "source:" in result.stdout
+    assert "expected discrepancies" in result.stdout
+    manifest = json.loads((out / "expected_discrepancies.json").read_text(encoding="utf-8"))
+    assert (manifest["rows"], manifest["seed"], manifest["format"]) == (50, 7, "csv")
+    assert load_mapping(out / "mapping.yaml").name == manifest["mapping"]["name"]
+
+
+def test_generate_sqlite_format(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    args = ["generate", "-n", "40", "-s", "1", "-o", str(out), "--format", "SQLITE"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert (out / "source.db").is_file()
+    assert (out / "target.db").is_file()
+
+
+def test_generate_is_reproducible_via_cli(tmp_path: Path) -> None:
+    for name in ("a", "b"):
+        args = ["generate", "--rows", "120", "--seed", "42", "-o", str(tmp_path / name)]
+        assert runner.invoke(app, args).exit_code == 0
+    for file in ("source.csv", "target.csv", "mapping.yaml", "expected_discrepancies.json"):
+        assert (tmp_path / "a" / file).read_bytes() == (tmp_path / "b" / file).read_bytes()
+
+
+def test_generate_refuses_to_overwrite(tmp_path: Path) -> None:
+    args = ["generate", "--rows", "20", "-o", str(tmp_path)]
+    assert runner.invoke(app, args).exit_code == 0
+    result = runner.invoke(app, args)
+    assert result.exit_code == EXIT_USAGE
+    assert "refusing to overwrite" in result.stderr
+    assert runner.invoke(app, [*args, "--overwrite"]).exit_code == 0
+
+
+def test_generate_rejects_file_as_output_dir(tmp_path: Path) -> None:
+    path = tmp_path / "file"
+    path.write_text("x", encoding="utf-8")
+    result = runner.invoke(app, ["generate", "-o", str(path)])
+    assert result.exit_code == EXIT_USAGE
 
 
 @pytest.mark.parametrize(
