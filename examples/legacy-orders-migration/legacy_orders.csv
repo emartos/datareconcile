@@ -1,0 +1,9 @@
+ord_id,cust_email,total_eur,order_ts,shipped,notes
+ORD-1001,  Ana.Lopez@Example.com ,149.90,2026-05-10T10:30:00,1,N/A
+ORD-1002,bruno.becker@example.com,89.50,2026-01-15T12:00:00,0,Express shipping
+ORD-1003,chloe.dubois@example.com,240.00,2026-03-01T09:15:00Z,yes,NULL
+ORD-1004,elif.celik@example.com,310.00,2026-04-20T14:00:00+02:00,false,Standard
+ORD-1005,francois.moreau@example.com,75.00,2026-05-02T16:45:00+02:00,true,Gift wrap
+ORD-1006,dmitri.k@example.com,120.00,2026-05-03T11:20:00+02:00,true,Priority
+ORD-1007,greta.lind@example.com,55.00,2026-05-04T09:00:00+02:00,true,Duplicate in legacy export
+ORD-1007,greta.lind@example.com,55.00,2026-05-04T09:00:00+02:00,true,Duplicate in legacy export

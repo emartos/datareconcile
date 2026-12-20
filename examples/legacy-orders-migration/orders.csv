@@ -1,0 +1,8 @@
+order_id,customer_email,amount_eur,created_at,is_shipped,remarks
+ORD-1001,ana.lopez@example.com,149.904,2026-05-10T08:30:00Z,true,
+ORD-1002,BRUNO.BECKER@EXAMPLE.COM,89.50,2026-01-15T11:00:00Z,false,  Express shipping 
+ORD-1003,chloe.dubois@example.com,240.00,2026-03-01T09:15:00.000Z,true,-
+ORD-1004,elif.celik@example.com,315.00,2026-04-20T12:00:00Z,true,Standard
+ORD-1006,dmitri.wrong@example.com,120.00,2026-05-03T09:20:00Z,true,Priority
+ORD-1007,greta.lind@example.com,55.00,2026-05-04T07:00:00Z,true,Duplicate in legacy export
+ORD-1008,hakon.ost@example.com,199.00,2026-05-05T10:00:00Z,false,Created directly in target

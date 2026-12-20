@@ -1,0 +1,42 @@
+version: 1
+name: legacy-orders-migration
+source_key: ord_id
+target_key: order_id
+columns:
+  - source: ord_id
+    target: order_id
+    type: string
+    nullable: false
+  - source: cust_email
+    target: customer_email
+    type: string
+    nullable: false
+  - source: total_eur
+    target: amount_eur
+    type: decimal
+    nullable: false
+  - source: order_ts
+    target: created_at
+    type: datetime
+    nullable: false
+  - source: shipped
+    target: is_shipped
+    type: boolean
+    nullable: false
+  - source: notes
+    target: remarks
+    type: string
+    nullable: true
+normalization:
+  trim_strings: true
+  casefold_strings: true
+  null_tokens:
+    - ""
+    - "NULL"
+    - "N/A"
+    - "-"
+  decimal_places: null
+  assume_timezone: Europe/Madrid
+tolerances:
+  - column: amount_eur
+    absolute: "0.01"
