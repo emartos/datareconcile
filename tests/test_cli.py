@@ -10,7 +10,8 @@ import pytest
 from typer.testing import CliRunner
 
 from datareconcile import __version__
-from datareconcile.cli import EXIT_NOT_IMPLEMENTED, EXIT_USAGE, app
+from datareconcile.cli import EXIT_DISCREPANCIES, EXIT_OK, EXIT_USAGE, app
+from datareconcile.generator import SOURCE_TABLE, TARGET_TABLE, OutputFormat, generate
 from datareconcile.mapping import load_mapping
 
 ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
@@ -65,7 +66,120 @@ def test_run_help_lists_options() -> None:
         assert option in output
 
 
-def test_run_not_implemented_exits_cleanly(inputs: dict[str, Path]) -> None:
+def test_run_clean_dataset_exits_zero(tmp_path: Path) -> None:
+    gen = generate(tmp_path / "clean", rows=20, seed=1, discrepancy_rate=0.0)
+    result = runner.invoke(
+        app,
+        ["run", str(gen.source_path), str(gen.target_path), "-m", str(gen.mapping_path)],
+    )
+    assert result.exit_code == EXIT_OK
+    assert "Status: CLEAN" in result.stdout
+    assert "Discrepancies (0)" in result.stdout
+
+
+def test_run_csv_with_discrepancies_json_and_html(tmp_path: Path) -> None:
+    gen = generate(tmp_path / "dirty", rows=100, seed=42)
+    json_out = tmp_path / "reports" / "report.json"
+    html_out = tmp_path / "reports" / "report.html"
+
+    res_json = runner.invoke(
+        app,
+        [
+            "run",
+            str(gen.source_path),
+            str(gen.target_path),
+            "-m",
+            str(gen.mapping_path),
+            "--format",
+            "json",
+            "--output",
+            str(json_out),
+        ],
+    )
+    assert res_json.exit_code == EXIT_DISCREPANCIES
+    assert "Status: DISCREPANCIES FOUND" in res_json.stdout
+    assert f"report: {json_out}" in res_json.stdout
+    payload = json.loads(json_out.read_text(encoding="utf-8"))
+    manifest = json.loads(gen.manifest_path.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == 1
+    assert payload["discrepancies"] == sorted(
+        manifest["expected_discrepancies"], key=lambda d: (d["key"], d["kind"])
+    )
+
+    res_html = runner.invoke(
+        app,
+        [
+            "run",
+            str(gen.source_path),
+            str(gen.target_path),
+            "-m",
+            str(gen.mapping_path),
+            "--format",
+            "html",
+            "--output",
+            str(html_out),
+        ],
+    )
+    assert res_html.exit_code == EXIT_DISCREPANCIES
+    html_text = html_out.read_text(encoding="utf-8")
+    assert html_text.startswith("<!DOCTYPE html>")
+    assert "DISCREPANCIES FOUND" in html_text
+
+
+def test_run_json_to_stdout(tmp_path: Path) -> None:
+    gen = generate(tmp_path / "stdout_json", rows=15, seed=3, discrepancy_rate=0.0)
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            str(gen.source_path),
+            str(gen.target_path),
+            "-m",
+            str(gen.mapping_path),
+            "--format",
+            "json",
+        ],
+    )
+    assert result.exit_code == EXIT_OK
+    payload = json.loads(result.stdout)
+    assert payload["summary"]["is_clean"] is True
+
+
+def test_run_sqlite_datasets(tmp_path: Path) -> None:
+    gen = generate(tmp_path / "sqlite", rows=100, seed=9, output_format=OutputFormat.SQLITE)
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            str(gen.source_path),
+            str(gen.target_path),
+            "-m",
+            str(gen.mapping_path),
+            "--source-table",
+            SOURCE_TABLE,
+            "--target-table",
+            TARGET_TABLE,
+            "--format",
+            "json",
+        ],
+    )
+    assert result.exit_code == EXIT_DISCREPANCIES
+    payload = json.loads(result.stdout)
+    assert payload["summary"]["discrepancy_count"] == gen.expected_discrepancies
+
+
+def test_run_sqlite_without_table_exits_usage(tmp_path: Path) -> None:
+    gen = generate(tmp_path / "sqlite_err", rows=20, seed=1, output_format=OutputFormat.SQLITE)
+    result = runner.invoke(
+        app,
+        ["run", str(gen.source_path), str(gen.target_path), "-m", str(gen.mapping_path)],
+    )
+    assert result.exit_code == EXIT_USAGE
+    assert "table name is required" in result.stderr
+    assert "Traceback" not in result.output
+
+
+def test_run_invalid_mapping_exits_usage(inputs: dict[str, Path]) -> None:
     result = runner.invoke(
         app,
         [
@@ -74,12 +188,10 @@ def test_run_not_implemented_exits_cleanly(inputs: dict[str, Path]) -> None:
             str(inputs["target"]),
             "--mapping",
             str(inputs["mapping"]),
-            "--format",
-            "json",
         ],
     )
-    assert result.exit_code == EXIT_NOT_IMPLEMENTED
-    assert "run is not implemented yet" in result.stderr
+    assert result.exit_code == EXIT_USAGE
+    assert "error:" in result.stderr
     assert "Traceback" not in result.output
 
 

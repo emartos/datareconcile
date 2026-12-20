@@ -1,9 +1,10 @@
 """Command-line interface for datareconcile.
 
-The generate command writes synthetic datasets with known discrepancies. The
-run command already declares its full option signature so that the interface
-is stable, but the reconciliation engine is not implemented yet; until it is,
-run validates its inputs and exits with code EXIT_NOT_IMPLEMENTED.
+Provides two subcommands:
+
+* ``run``: reconcile a source dataset against a target dataset using a
+  declarative YAML schema mapping, emitting terminal text, JSON, or HTML.
+* ``generate``: write reproducible synthetic datasets with known discrepancies.
 """
 
 from __future__ import annotations
@@ -15,13 +16,18 @@ from typing import Annotated
 import typer
 
 from datareconcile import __version__
+from datareconcile.adapters import AdapterError, open_dataset
+from datareconcile.engine import ReconciliationError, reconcile
 from datareconcile.generator import GeneratorError, OutputFormat
 from datareconcile.generator import generate as generate_datasets
+from datareconcile.mapping import MappingError, load_mapping
+from datareconcile.models import ModelValidationError, ReconciliationReport
+from datareconcile.normalization import NormalizationError
+from datareconcile.reports import render_html, render_json, render_text
 
 EXIT_OK = 0
 EXIT_DISCREPANCIES = 1
 EXIT_USAGE = 2
-EXIT_NOT_IMPLEMENTED = 3
 
 app = typer.Typer(
     name="datareconcile",
@@ -54,9 +60,12 @@ def _version_callback(value: bool) -> None:
         raise typer.Exit(EXIT_OK)
 
 
-def _not_implemented(feature: str, planned: str) -> None:
-    typer.echo(f"error: {feature} is not implemented yet ({planned}).", err=True)
-    raise typer.Exit(EXIT_NOT_IMPLEMENTED)
+def _render_report(report: ReconciliationReport, report_format: ReportFormat) -> str:
+    if report_format is ReportFormat.JSON:
+        return render_json(report)
+    if report_format is ReportFormat.HTML:
+        return render_html(report)
+    return render_text(report)
 
 
 @app.callback()
@@ -130,7 +139,39 @@ def run(
     Exit codes: 0 if no discrepancies are found, 1 if discrepancies are found,
     2 for usage or input errors.
     """
-    _not_implemented("run", "the reconciliation engine is planned for day 3")
+    try:
+        schema_mapping = load_mapping(mapping)
+        with (
+            open_dataset(
+                source, dataset_format=source_format.value, table=source_table
+            ) as src_adapter,
+            open_dataset(
+                target, dataset_format=target_format.value, table=target_table
+            ) as tgt_adapter,
+        ):
+            report = reconcile(src_adapter, tgt_adapter, schema_mapping)
+        rendered = _render_report(report, report_format)
+        if output is not None:
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(rendered, encoding="utf-8")
+    except (
+        MappingError,
+        AdapterError,
+        NormalizationError,
+        ReconciliationError,
+        ModelValidationError,
+        OSError,
+    ) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(EXIT_USAGE) from exc
+
+    if output is not None:
+        typer.echo(render_text(report), nl=False)
+        typer.echo(f"report: {output}")
+    else:
+        typer.echo(rendered, nl=False)
+
+    raise typer.Exit(EXIT_OK if report.summary.is_clean else EXIT_DISCREPANCIES)
 
 
 @app.command()
