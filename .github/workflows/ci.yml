@@ -31,8 +31,8 @@ jobs:
       - name: Type check
         run: mypy src tests
 
-      - name: Test
-        run: pytest -v
+      - name: Test with coverage
+        run: pytest -v --cov=datareconcile --cov-report=term-missing
 
       - name: Check CLI entry point
         run: datareconcile --version
