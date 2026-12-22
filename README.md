@@ -172,7 +172,7 @@ tolerances and decimal values use `decimal.Decimal`, and reports serialize to
 JSON deterministically: discrepancies are sorted by key and kind, and decimals
 keep their type through a tagged encoding.
 
-## Development
+## Development and tests
 
 Requires Python 3.12 or newer.
 
@@ -181,15 +181,50 @@ python -m venv .venv
 . .venv/bin/activate
 pip install -e ".[dev]"
 
-ruff check src tests
-ruff format --check src tests
-mypy src tests
-pytest
+ruff check src tests benchmarks
+ruff format --check src tests benchmarks
+mypy src tests benchmarks          # strict mode, configured in pyproject.toml
+pytest --cov=datareconcile --cov-report=term-missing
 ```
+
+CI runs the same checks on every push.
+
+Test layout:
+
+* Unit tests per module (mapping, adapters, normalization, engine, reports, CLI, generator).
+* `tests/test_properties.py`: Hypothesis property-based tests for determinism,
+  invariance under row permutation, source/target symmetry, count
+  conservation, `Decimal` tolerance algebra, and normalization idempotence.
+* `tests/test_edge_cases.py`: key collisions after normalization, duplicates,
+  null variants, Unicode (NFC vs NFD, ZWJ emoji, RTL, CJK, control characters,
+  BOM), leap days and DST transitions, high-precision and scientific-notation
+  decimals.
+* `benchmarks/bench_reconcile.py`: reproducible benchmark (see above). Pass
+  `--format sqlite` to benchmark the SQLite adapter and `--tracemalloc` for
+  Python-level allocation peaks.
+
+## Known limitations
+
+* Memory is O(N) in the number of source records (see Benchmarks and
+  [ADR 002](docs/adr/002-memory-bounds-and-determinism.md)).
+* Single-threaded; a run cannot be resumed after interruption.
+* Inputs are limited to CSV files and SQLite databases.
+* Unicode strings are compared by code point; NFC and NFD forms are different values.
+* No handling of concurrent writes when reading from live systems.
 
 ## Roadmap
 
-- Property-based tests, edge-case hardening, and a 1M-row synthetic benchmark.
+Tracked as GitHub issues:
+
+* [#1](https://github.com/emartos/datareconcile/issues/1) Bounded-memory reconciliation for 10M+ unsorted records (<512 MB RAM)
+* [#2](https://github.com/emartos/datareconcile/issues/2) Resumable reconciliation with persistent checkpoints
+* [#3](https://github.com/emartos/datareconcile/issues/3) Composite-key canonicalization and duplicate handling across partitions
+* [#4](https://github.com/emartos/datareconcile/issues/4) PostgreSQL and MySQL streaming adapters
+* [#5](https://github.com/emartos/datareconcile/issues/5) Incremental verification via hierarchical hashes / snapshots
+* [#6](https://github.com/emartos/datareconcile/issues/6) Parallel partition execution with deterministic output ordering
+* [#7](https://github.com/emartos/datareconcile/issues/7) Live-database consistency and snapshot isolation strategies
+* [#8](https://github.com/emartos/datareconcile/issues/8) Source export/conversion connectors to JSON/CSV (MySQL, PostgreSQL, AS400/IBM i)
+* [#9](https://github.com/emartos/datareconcile/issues/9) On-the-fly streaming comparison between two live data sources without intermediate dumps
 
 ## License
 
